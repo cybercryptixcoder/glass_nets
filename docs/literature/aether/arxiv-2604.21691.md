@@ -1,0 +1,49 @@
+# There Will Be a Scientific Theory of Deep Learning
+
+- **Key:** arxiv-2604.21691
+- **Authors / organisation:** Jamie Simon, Daniel Kunin, Alexander Atanasov, Enric Boix-Adserà, Blake Bordelon, Jeremy Cohen, Nikhil Ghosh, Florentin Guth, Arthur Jacot, Mason Kamb, Dhruva Karkada, Eric J. Michaud, Berkan Ottlik, Joseph Turnbull; mixed affiliations (UC Berkeley, Imbue, Harvard, University of Pennsylvania, Flatiron Institute, NYU, Stanford, Astera Institute), with funding for the originating retreat from Imbue
+- **Date:** 2026-04-23 (v1); v2 2026-11-11
+- **Link:** https://arxiv.org/abs/2604.21691
+- **Kind:** survey/agenda (essay-length position paper, 43 pages, six figures, one table)
+- **Read from:** full text
+- **Relevance to us:** 2 (useful)
+
+## What they wanted, and why
+
+The authors want to shift how deep-learning theory is judged: away from worst-case guarantees for toy models and toward a *scientific* theory of the learning process itself, in the mould of mechanics. Their claim is not that such a theory exists, but that five kinds of result already in the literature are its preconditions, and that naming the programme will accelerate it. They call the programme **learning mechanics** and argue it should be measured by the same standards a physics theory is: first-principles calculations that quantitatively predict measurements. The larger goal is practical and safety-relevant alike — replacing hyperparameter folklore and providing "a foot in the door" for human oversight of systems we currently cannot describe. They also spend a section on the relationship they want with mechanistic interpretability, which they cast as the biology to their physics. Read as an agenda rather than a result, its use for us is the explicit list of what a *predictive* account of a network is supposed to deliver.
+
+## What they studied
+
+No new models and no new experiments: the unit of analysis is **the field's published results**, sorted into five bodies of work. The objects they actually discuss are properties of training: solvable analytic models (deep linear networks, kernel/kernel-ridge models, single- and multi-index models, two-layer quadratic-activation networks, teacher–student models, solvable attention); scaling limits (infinite width and depth, joint data-size/model-size limits); macroscopic empirical laws (test-loss scaling laws in compute/data/parameters, edge-of-stability sharpness plateauing near 2/η, neural collapse, the neural feature ansatz tying first-layer Gram matrix to an average gradient outer product, and Noether-type conserved quantities under gradient flow in linear networks); hyperparameter theory (SGD-as-SDE predicting the linear scaling rule, curvature-penalty descriptions of optimizer effects, and the μP/Tensor-Programs parameterisations); and universality (architectures reaching similar performance, shared data statistics, and convergent internal representations). Mechanistic interpretability is treated as an adjacent discipline, not as evidence for the mechanics.
+
+## How they did it
+
+There is no experimental protocol to reproduce — this is a synthesis with a small number of illustrative reprints. Each of the five sections follows the same template: state a type of tool, give one or two worked examples from the literature with citations, and name the analogous tool in physics (harmonic oscillator, thermodynamic limit, Kepler's laws, Reynolds number, renormalisation group). The one table maps each tool class to deep-learning and physics examples. The paper's own "experiment" is a list of the field's measurable ingredients — architecture, data, task, learning rule, initialisation — followed by an argument that the central obstacle is not opacity but complexity, since every weight, activation, gradient and loss is already observable. Two reproduced examples carry an actual figure: a shallow student network of width n = 200 fitting a three-feature teacher, showing rich dynamics at an output multiplier of 0.1 and lazy dynamics at 30; and a loss/sharpness plot where sharpness rises to then hovers at or just above the edge-of-stability value for a sweep of learning rates on CIFAR-10. Section 4 walks through five counterarguments (we would have found it by now; the tractable objects are too primitive; high-level behaviour is what matters; we need a theory of data instead; AI will do it first) and answers each. Section 5 lists ten open directions; Section 6 gives six pieces of advice to newcomers.
+
+## What counts as an explanation here
+
+A **mathematical mechanics**: closed-form or asymptotically exact calculations of macroscopic observables — test loss, sharpness, weight spectra, representation geometry — that predict measurements before they are taken, and that state the regime in which they hold. The authors are explicit that this is a deliberately partial science: a map at full resolution would be the size of the world, and the target is the right level of resolution, not completeness. They also insist that explanation at the semantic level (what a feature means) is not what mechanics supplies, which is why interpretability is complementary rather than subsidiary. The formal content is therefore a set of desiderata plus a case that each is already partially met, not a proof of anything.
+
+## How they judged success
+
+No metrics of their own. Their success criteria are the seven desiderata — fundamental, mathematical, predictive, comprehensive, intuitive, useful, humble — where predictiveness is defined operationally as agreement with simple, repeatable measurements. They propose one falsifiable hypothesis of their own, the **Discretization Hypothesis** (that finite networks are noisy discretisations of infinite-size limits, so finite-size corrections typically cost performance while saving compute): it would be falsified by showing a finite-size effect that yields a general benefit unavailable any other way. Their judgement of existing work is by whether a calculation predicts a number, not by whether a bound is tight.
+
+## What they found
+
+Five conclusions, all as claims about state of the field rather than new measurements. Solvable settings exist and are genuinely predictive — linearisation in the data (deep linear networks) and in the parameters (NTK/kernel ridge) both give test-performance predictions, with the parameter-linearisation limit failing to capture feature learning. Limits simplify the system into either lazy or rich dynamics, with the output-multiplier scale deciding which, and the same dichotomy reappearing at finite width. Empirical laws are the strongest evidence, and the authors single out scaling laws as conspicuous precisely because their exponents are *not* yet derivable a priori — they call predicting an exponent from data and architecture "a decisive test" of any theory, and say no framework can do it robustly today. Hyperparameters can largely be absorbed into a simpler effective dynamical system, with μP permitting learning-rate transfer across width as the flagship example. Universality across architectures and modalities is real but metric-dependent — the authors themselves note that the apparent convergence of representations hinges on which similarity measure is chosen. In the interpretability section they argue mechanics should formalise that field's four working assumptions — linear representability, locality, sparsity, compositionality — and explain how mechanisms *form* during training, which they consider the field's least-explored half.
+
+## Limits and open problems they name
+
+The paper is a programme, not a theory: no new calculation, no new experiment, no effect size of its own. Ten open directions are listed and they are honest about the gaps — no unified solvable model that is nonlinear in both data and parameters; no theory that ingests natural data; no agreed complexity measure for the simplicity bias; no formal definition of a feature; no proof of the Discretization Hypothesis; unknown whether hyperparameters can be eliminated entirely; no a priori scaling exponents; unexplained progressive sharpening in nonlinear networks; no account of why adaptive optimisers beat SGD at scale; and no settled metric for representation similarity. I record one more that they do not name: almost every example they cite describes *training*, and the paper has nothing to say about the inference-time behaviour of a fixed trained model, which is where our own question lives.
+
+## What we take from it
+
+Three things, all of them framing devices rather than methods. First, a **standard to hold ourselves to**: the operational definition of predictiveness here — a calculation that commits to a number on a measured quantity, with a stated regime of applicability — is exactly the bar our white-box model should be graded against, and it is a useful antidote to the folder's repeated finding that a post-hoc faithfulness score is not a prediction. Second, a **measurement discipline**: they treat "macroscopic aggregate over many weights and samples" as the class of quantity that tends to be lawful, and they warn in the same breath that most aggregates are not lawful and only look so when plotted against the right variable; that is a concrete prompt to report which aggregate we are predicting *and* against what variable. Third, a **caution about their own repertoire**: the paper's sanity mechanism is limits and idealisations, and their suggested falsifier for the Discretization Hypothesis is the kind of held-out commitment this folder has been hunting. What we should not take from it is the hope that a mechanics of *training* answers a question about a frozen network's computation — the authors would, by their own biology/physics split, hand that question to interpretability.
+
+## Tags
+
+unit: whole-model
+form: description
+method: other
+eval: prediction/simulation
+goal: understanding
