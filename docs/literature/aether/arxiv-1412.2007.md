@@ -1,0 +1,40 @@
+# On Using Very Large Target Vocabulary for Neural Machine Translation
+
+- **Key:** arxiv-1412.2007
+- **Authors / organisation:** Sébastien Jean, Kyunghyun Cho, Roland Memisevic, Yoshua Bengio; Université de Montréal (Bengio additionally marked CIFAR Senior Fellow)
+- **Date:** 2015-03 (v2 2015-03-18)
+- **Link:** https://arxiv.org/abs/1412.2007
+- **Kind:** paper
+- **Read from:** full text
+- **Relevance to us:** 2 (useful)
+
+## What they wanted, and why
+Neural translation systems of this period had to cap their target vocabulary, typically the 30k to 80k most frequent words, because the cost of the output normaliser grows with vocabulary size — both the forward pass and the gradient have to touch every target word at every step. Everything else is pushed to a single unknown-word token, and translation quality drops as soon as a source sentence needs many rare words. The authors want a training procedure whose cost is flat in vocabulary size so that a model can hold a very large target vocabulary at once, and a decoding procedure that still selects a small candidate set per sentence. The interest for us is not the translation result but the structure of the approximation: a gradient whose negative half is replaced by a sampled estimate, and a training-time and test-time vocabulary that must be kept similar for reasons the paper states in one sentence and never measures.
+
+## What they studied
+An attention-based encoder–decoder (RNNsearch, taken from Bahdanau et al.) on WMT'14 English–French and English–German, single models and ensembles of eight. Unit of analysis: the output layer's per-word vectors and biases, together with the feature vector the output layer reads at each step. The comparison axis is the target vocabulary size — 30k and 50k shortlists in the baselines against 500k in the large-vocabulary variant — plus the size of the training-time subset and the decoding candidate list.
+
+## How they did it
+The gradient of the log-probability splits into a positive term for the correct word and a negative term that is an expectation over the model's own next-word distribution. They approximate that expectation by importance sampling from a proposal distribution supported on a subset of the vocabulary. Rather than sampling per step, they partition the training corpus ahead of time: walk the target sentences accumulating unique words until a threshold τ distinct words is reached, and use that set as the proposal for that chunk. The proposal is uniform over the chunk's words, which cancels the correction term in the importance weight and leaves the estimator biased. Each update therefore touches only the correct word's vector and the chunk's word vectors. Decoding has no correct words to build a subset from, so they build a candidate list per source sentence: the K most frequent words plus, via a word-alignment dictionary, up to K' likely translations of each source word. Unknown tokens are post-processed by copying the source word the attention weights point at most strongly, or by that word's most likely dictionary translation. An additional arm reshuffles the corpus each epoch so that words are contrasted against different neighbour sets, and a final stage freezes the word embeddings and tunes only the remaining parameters. Beam width 12, length-normalised scores, all scores on cased tokenised output with the Moses multi-BLEU script.
+
+## What counts as an explanation here
+There is no network explanation. The paper's closest thing to an explanation is a mechanistic story in one subsection: the output layer works by pushing the correct word's vector towards the current feature vector and the others away, so learned vectors align with features only when the word is likely. That story is what licenses reading the training-time approximation as harmless and reading a decoding candidate list as sufficient. It is asserted, not measured — no vector statistics, no comparison of word vectors trained with different τ, no check that the alignment claim holds.
+
+## How they judged success
+BLEU on the WMT'14 test sets, with news-test-2012 and 2013 concatenated as development, single models and eight-model ensembles, against three anchors: the same-architecture small-vocabulary baseline, previously published results on the same test sets, and phrase-based systems. Development BLEU is shown in brackets for every arm they ran themselves. Ablations: τ of 15k versus 30k for English–French and 15k versus 50k for English–German, with and without epoch reshuffling, with and without candidate list, with and without unknown-word replacement; a decoding-vocabulary sweep over K' on the test set; and a decoding-speed table on one CPU thread and one GPU.
+
+## What they found
+On English–French the large-vocabulary single model beats the baseline (29.97 to 32.68 test) and, with candidate list plus unknown-word replacement, 34.11, which the paper describes as ahead of the best single neural model previously reported; with reshuffling it reaches 34.60, and the eight-model ensemble 37.19, about 0.3 below the best prior ensemble. On English–German the same ordering holds but the gap closes after unknown-word replacement: the baseline is 18.97 with replacement and the large-vocabulary model 18.89. Reshuffling lifts the German single model to 19.40 and the ensemble to 21.59, above the previously reported best single model on that task. τ = 15k costs a little (33.76 and 18.59). Decoding speed is the most striking table: the large-vocabulary model with the full vocabulary takes 0.80 s per word on CPU against 0.09 s for the baseline, and the candidate list brings it to 0.12 s — slower than the baseline but in the same decade. Table 1 quantifies the coverage argument: a 500k vocabulary covers 99.5% of English–French training tokens, and on the German test set 15k covers 83.8% where 500k covers 96.1%.
+
+## Limits and open problems they name
+They say nothing about the bias of the estimator beyond acknowledging it, and nothing about whether the p-values or variances of the BLEU comparisons were computed. They note their ensemble is composed sub-optimally because the models shared most of their training, so the ensemble figure understates what a properly diverse set would give. They note that reshuffling each epoch would probably also help the baseline, and they do not run that arm.
+
+## What we take from it
+Three things. **First, a concrete and checkable warning about a substitution nobody validates**: because τ and K must be similar for good decoding BLEU (29.44 at matched 15k, and 29.19 and 28.84 when the decoding list is larger than the training subset), the train-time and test-time populations of words define an implicit contract; the paper says the unapplied importance correction is why, but the entry's own numbers also fit the simpler story that a word vector is only accurate relative to the words it was contrasted with. That is directly a statement about our situation — **a probe is calibrated relative to the negatives it was trained against, so a probe moved between populations with a different negative set is being asked a question it was never fitted to answer** — and it is measurable rather than argued: train the same probe with two negative sets and read the separation on a third. **Second, a way of pricing an approximation honestly**: the paper's own speed table compares an expensive arm to a cheap arm with the tested cost of the approximation (0.80 against 0.12 s) rather than reporting only the headline metric, and that is the pattern our entries keep asking other papers for. **Third, the closest analog in this folder to a vocabulary-side read-out**: nothing here reads word vectors, so any claim we make about aligning vectors with features under a sampled negative set would be new, and the paper's one-paragraph story is the thing to test, not cite.
+
+## Tags
+unit: weights | feature
+form: description | replacement-model
+method: weight-analysis | decomposition | other
+eval: downstream-task | benchmark
+goal: understanding | debugging
