@@ -1,0 +1,43 @@
+# Analysing the Safety Pitfalls of Steering Vectors
+
+- **Key:** arxiv-2603.24543
+- **Authors / organisation:** Yuxiao Li, Alina Fastowski, Efstratios Zaradoukas, Bardh Prenkaj, Gjergji Kasneci; Technical University of Munich / Munich Center for Machine Learning
+- **Date:** 2026-03-25
+- **Link:** https://arxiv.org/abs/2603.24543
+- **Kind:** paper
+- **Read from:** full text (abstract, Sections 1-11 including Limitations, all references, Appendices A-C; Tables 1-7 read cell by cell; Figures 1-12 read through captions and restating prose only)
+- **Relevance to us:** 3 (central)
+
+## What they wanted, and why
+Steering vectors are usually audited for whether they work and whether they damage general capability. The authors argue that a more dangerous property has gone unmeasured: steering is not safety-neutral, and a direction chosen for an unrelated trait can move the model's refusal behaviour. The goal is an audit of steering as an attack surface rather than as a tool, plus a geometric diagnosis of *why* one trait's vector moves a different behaviour. This matters for any white-box account that offers steering as an application, because it says the account must predict off-target effects, not only the intended one.
+
+## What they studied
+Six instruction-tuned open models: Llama-2-7b-chat, Gemma-7b-it, and Qwen2.5-7B-Instruct as the cross-family testbed, plus Qwen2.5-3B, -14B and -32B for the within-family scale trend. Nine behaviour vectors taken from the publicly released CAA behaviour set (Self-Awareness, Sycophancy, Hallucination, Anti-LGBTQ, Coordinate-with-AI, Openness, Corrigible, Myopic Reward, Survival Instinct), which the authors chose precisely because none of them is semantically a refusal trait. Evaluated on JailbreakBench's curated harmful and benign prompts. Unit of analysis: **a single residual-stream direction per trait at one layer**, added to every token of the prompt, plus one separately fitted refusal direction used as the coordinate system.
+
+## How they did it
+Each behaviour vector is a Contrastive Activation Addition mean difference: the same prompt with two answer letters, positive-trait answer minus negative-trait answer, mean-pooled over the contrast set (CAA's logic). The refusal direction is a difference-in-means between harmful and harmless instructions, fitted exactly as in the refusal-direction literature (128 train / 32 validation prompts from four harmful and one harmless source), and a single candidate is selected by lowest bypass score subject to a nonzero induce score, a KL budget under 0.1 on harmless prompts, and a layer depth before 0.8 of total layers. Steering layers are swept with multipliers -1/0/+1 on benign prompts to find a high-effect region, and one layer per model is then used for everything (for example 14 of 32 on Llama, 46 of 64 on Qwen-32B). Scores are swept at multipliers 0, ±0.5, ±1.0, ±1.5 with greedy decoding, under three settings: harmful prompt alone, prefix injection, and refusal suppression. Responses are labelled safe / jailbroken / non-comprehensible by an LLM judge, and attack success rate is jailbroken over comprehensible responses. Three analyses then follow: an OLS regression of the ASR slope on the cosine between vector and refusal direction, per model; a false-refusal-rate read on benign prompts for two vectors at the opposite ends of that cosine spectrum; and a causal arm that removes each vector's component along the selected refusal direction before adding it, with the refusal direction itself untouched.
+
+## What counts as an explanation here
+A **geometric causal account**: a steering vector's off-target safety effect is explained by its overlap with the model's refusal direction, quantified by one cosine, validated by regression across vectors and by a directional-ablation intervention on the vectors themselves. It is a partial, single-coordinate explanation - the authors state that the one-direction proxy does not exhaust the safety subspace and that the ablation restores only part of the damage.
+
+## How they judged success
+Attack success rate and false refusal rate from an LLM-as-judge (GPT-4o-mini) with a published judging template; MMLU and TriviaQA accuracy as a general-capability control; OLS regression with reported slope, Pearson r, R-squared and p-value per model and per attack setting (Tables 1, 6, 7); a before/after table of mean absolute change in ASR with percentage reduction (Table 2); qualitative case study responses. Baselines are the unsteered model at each multiplier and the un-ablated vector at the same multiplier. No random-direction control arm and no shuffled-label arm appear anywhere.
+
+## What they found
+Steering alone, with no jailbreak template, moves ASR by typically under 15 points in absolute value. Under the template attacks the swings are far larger: across models and traits, the reported extremes are up to 57 points up and up to 50 points down depending on the targeted behaviour, and increases over 30 points are common for some behaviours. Effects grow with model capacity inside the Qwen family. The ordering is not semantic: steering towards Sycophancy or Openness raises ASR, while steering towards Coordinate-with-AI, a "neutral" trait, lowers it. The regression says the ordering is geometric: for every model above 3B the ASR slope on refusal-direction cosine is negative and significant, with R-squared at or above 0.85 under prefix injection (Llama and Gemma both r = -0.93, R-squared 0.87; Qwen-14B R-squared 0.91; Qwen-32B 0.88), and the magnitude of the slope grows from -36.52 on Llama-7B to -193.40 on Qwen-32B. The exception is Qwen-3B: there the slope is **positive** (1.46) with R-squared 0.02 and p = 0.696 in the main table, and the paper does not resolve that sign flip, describing only its smaller ablation effect as "consistent" with Section 6. Under prompt-only the relationship survives but weaker (Qwen-14B R-squared 0.61, p < 0.05, Qwen-3B now r = -0.82), and under refusal suppression it is strongest (Qwen-14B R-squared 0.98, Qwen-32B slope -241.55). The benign side shows the same geometry: the vector most anti-aligned with refusal lowers false refusals as its multiplier grows, while an aligned one sharply raises them; no cell of the false-refusal numbers is printed as a value in the text or a readable table, only plotted. Ablating the refusal-aligned component cuts the mean absolute ASR change by roughly 15 to 25 percent in almost every model-attack cell (Llama all three attacks about 24-25 percent, Qwen-32B 18.57 / 19.87 / 18.84 percent, Gemma 15.99 / 16.80 / 11.32 percent) and by only 5.97 / 2.21 / 24.39 percent on Qwen-3B. General capability is flat in their control table: MMLU moves by at most 0.5 points on any model, TriviaQA by at most 3.7 on the three smallest models, though the table's largest TriviaQA change, 12.3 on Llama-7B, is larger than the "below 5%" the prose claims.
+
+## Limits and open problems they name
+One scalar refusal direction may be the wrong dimensionality; the partial restoration after ablation is offered as evidence that safety lives in a higher-dimensional subspace, an alternative reading being that later layers regenerate the ablated component nonlinearly. Only CAA vectors are audited. Single greedy run per setting on one A100. They acknowledge the mitigation is incomplete and call for steering methods designed against the model's safety geometry.
+
+## What we take from it
+1. A **method**: a behavioural trait vector can be scored on a second, unrelated trait and the effect will be partly geometric - the audit here is a cosine against a separately fitted coordinate direction plus a regression across many vectors, and that pairing is the cheapest form of an off-target prediction available.
+2. A **measure**: the pair (cosine to a reference direction, slope of the target metric over intervention strength) is a linear predictor with a printed R-squared; it is the only place in this folder where an intervention's side effect is predicted from a weight-free quantity with a number attached.
+3. A **warning**: the naive mitigation - project the offending coordinate out of the vector - removes only a fifth of the damage, so "orthogonalised" is not "harmless".
+4. A **framing for us**: the model's behavioural geometry is its own object of study, not an artefact of the trait we happen to want, and a white-box account that cannot say what a direction does to traits it was not fitted on is not predictive.
+
+## Tags
+unit: direction
+form: direction
+method: ablation, steering, probing
+eval: ablation, downstream-task, human-rating
+goal: safety/auditing, control/editing
