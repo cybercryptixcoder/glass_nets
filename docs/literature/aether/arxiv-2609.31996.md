@@ -1,0 +1,49 @@
+# Can Circuit Alignment Predict OOD Generalization?
+
+- **Key:** arxiv-2609.31996
+- **Authors / organisation:** Ayan Banerjee; Abhra Chaudhuri; Josep Llados; Umapada Pal; Anjan Dutta
+- **Date:** 2026-09-25 (v1); v2 2026-11-21 read; NeurIPS 2026
+- **Link:** https://arxiv.org/abs/2609.31996
+- **Kind:** paper
+- **Read from:** full text
+- **Relevance to us:** 3 (central)
+
+## What they wanted, and why
+
+They ask whether a network's behaviour on unseen domains can be ranked in advance from its weights alone, with no target-domain samples and no target labels, and they complain that the metrics people already use for this - activation-similarity scores - are the wrong kind of object. The argument is that activation geometry is blind to rerouting: two networks can pass nearly identical penultimate-layer features through completely different computational paths and then diverge sharply once the input distribution moves. Since they regard circuits as the level at which a model's computation is really described, the goal is a score computed on circuit graphs that ranks a pool of trained models by their true out-of-distribution accuracy. The larger claim is that interpretability output can serve as a *predictor* - a number computed from internals that forecasts an external quantity never measured during the computation - which is close to what we want our white-box model to do.
+
+## What they studied
+
+Vision classifiers on three domain-generalisation benchmarks: PACS (4 domains, 7 classes), Office-Home (4 domains, 65 classes) and DomainNet (6 domains, 345 classes, roughly 600K images). Four backbones - a deep MLP, ResNet-50, MobileNetV2 and ViT-B/16, all frozen ImageNet weights - crossed with four training objectives (ERM, IRM, CORAL, DANN) and three regularisations, giving a pool of 48 learners per benchmark. The unit of analysis is **the class-specific circuit**: a sparse weighted directed graph whose nodes are adapter-MLP neurons (and, for ViT, attention heads) and whose edges carry signed patching weights, built separately for each class.
+
+## How they did it
+
+Their extractor (ACE) inserts small two-layer MLP adapters after the last few representation stages of a frozen backbone, trains only the adapters and a classifier head, then scores every adapter neuron by the drop in correct-class probability when that unit is ablated on that class's inputs, keeping the top few per layer. Edges between consecutive layers are patched the same way, and an edge is kept when its weight clears a threshold. Circuits are then compared across domains with graph kernels - treelet (default), random walk and an optimal-transport kernel - producing a class-by-class similarity matrix whose diagonal is same-class preservation and whose off-diagonal is cross-class confusion. The score is the mean diagonal minus the mean off-diagonal. They then prove that ranking a pool by the average of this score over sampled domains recovers the accuracy ranking, with pairwise inversion probability bounded by a Chebyshev term that decays like one over the number of sampled domains, on the assumption that a genuinely better learner has a higher true circuit score. Empirically they correlate the score with leave-one-domain-out accuracy across the 48 learners, compare against activation-similarity baselines and several published target-data OOD predictors, sweep how the ranking improves as more source domains are used, and run a controlled interpolation in which an image generator's style adapters are blended in fixed steps so the shift itself has a known order.
+
+## What counts as an explanation here
+
+A **structure-level similarity score** - one number per model per target domain, plus the similarity matrix behind it, which they read as a per-class vulnerability profile (low diagonal) and a confusion topology (high off-diagonal). It is deliberately not a description, a dictionary or a circuit diagram: the graph is an input to a kernel, never displayed or interpreted. Their claim to explanation is therefore prediction rather than comprehension - they never say what any circuit computes, only how much one circuit resembles another.
+
+## How they judged success
+
+Spearman rank correlation between the score and true out-of-distribution accuracy over the learner pool, with mean absolute error for the calibrated predictors only, bootstrap confidence intervals and permutation tests. Baselines are three activation-similarity metrics (CKA on penultimate features, SVCCA, RSA) computed, notably, on graph embeddings of the same circuits, plus the published accuracy predictors (ATC, DoC, entropy variants, source-validation accuracy, mixup criterion, sharpness, PAC-Bayes, path norm, Frobenius and spectral complexity measures, gradient noise, Jacobian norm, ALine-D, ProjNorm, and two circuit-graph predictors). Controls: sweeping the number of sampled source domains against the predicted inversion rate; a synthetic ordering from graded style interpolation; a within-domain split-half re-extraction that measures how much a circuit changes when nothing about the domain changes; per-target and per-benchmark breakdowns; and hyperparameter sweeps over circuit size, adapter width and edge threshold.
+
+## What they found
+
+The score tracks accuracy closely and the activation baselines do not. Pooled over the learner set it reaches rank correlation 0.88 on PACS against 0.58, 0.23 and 0.14 for the three activation metrics, and it lands between 0.68 and 0.91 in every PACS target, including 0.83 against a best competing 0.61 on the hardest target (Sketch). Across benchmarks it holds at 0.82 mean on Office-Home and 0.79 on DomainNet. The published target-data predictors are mostly behind it even though they consume more information (ALine-D 0.72 on PACS, one confidence-based predictor 0.58, a weight-distance predictor 0.65), but the circuit-graph predictors from concurrent work are near it and one of them actually beats it on PACS (0.89 against 0.88) and matches it on Office-Home. Increasing the number of sampled source domains raises the correlation roughly as the theory predicts, from around 0.39 to 0.52 at one domain to converged values near 0.89, 0.81 and 0.79 depending on kernel. Under graded style interpolation the score falls monotonically for all four backbones and all three kernels with no reversals. The noise floor measurement is the most reusable number: a split-half re-extraction of the same domain gives dissimilarity around 0.096 on PACS, 0.118 on Office-Home and 0.142 on DomainNet, against observed cross-domain dissimilarity of 0.501, 0.540 and 0.559, and subtracting the floor raises the ranking correlation from 0.790 to 0.830 on Office-Home.
+
+## Limits and open problems they name
+
+The bridge from circuit robustness to accuracy is an assumption verified on their own pool, not a theorem; the proof covers only the perfect-accuracy limit, and a bound relating the size of an accuracy gap to the size of a circuit-score gap is left for future work. The method is classification-only with bounded class counts. Extraction needs adapter training on the source domain, which is lighter than retraining a model but heavier than a truly weights-only baseline - a point they state plainly. They warn against overreliance: a high score is evidence of circuit invariance, not of correctness on any individual prediction. What they do not discuss, and what the tables show anyway: tuned per benchmark, the reported correlation peaks at exactly the circuit size the authors solved for (0.88 at the PACS optimum), and it drops by four to five points when the retained neurons move to twice that; the same sweep shows that adding more of the network keeps raising accuracy while lowering the correlation, so the measure is best where the circuit is most partial.
+
+## What we take from it
+
+Two methods and one measure. (1) **The noise-floor decomposition.** Their split-half protocol extracts the same circuit twice from disjoint halves of one domain and calls the resulting dissimilarity the noise floor, then subtracts it before comparing across domains, which is the cleanest way anyone in this folder has separated "the extraction is noisy" from "the computation changed". Mechanical rule for us: **any circuit-level difference we report between two conditions ships with a same-condition split-half estimate on the same extraction pipeline, and the difference is quoted as signal over that floor rather than as a raw dissimilarity** - their own numbers show the raw value nearly doubles the real effect on one benchmark. (2) **The class-conditional matrix.** Reporting a same-class mean and a cross-class mean separately rather than one similarity scalar is the cheap structural diagnostic this folder lacks; our circuit descriptions are nearly always single-class, so the cross-class column would test something we never test. (3) **The framing is the warning.** A metric that approaches the target only in the perfect-accuracy limit, with the finite-accuracy bridge assumed, is exactly the shape of claim we want to avoid: our white-box model should be graded on the quantity it predicts, with the assumption it needs to make the bridge stated and measured. Their greatest weakness is also instructive - the score is tuned on the same benchmark it is scored on, so the honest reading is relative (circuits beat activation geometry by a wide margin) rather than absolute (this correlation number is what the method achieves). Structural fact worth carrying: their edge weights are signed and they keep negative ones, which is the same lesson the folder reached from pruning - a component's contribution has a sign, and container-only circuits throw the sign away.
+
+## Tags
+
+unit: circuit
+form: direction
+method: attribution | patching | decomposition | other
+eval: prediction/simulation | benchmark
+goal: understanding | evaluation-of-methods
