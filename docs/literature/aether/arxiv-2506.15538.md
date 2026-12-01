@@ -1,112 +1,55 @@
 # Capturing Polysemanticity with PRISM: A Multi-Concept Feature Description Framework
 
 - **Key:** arxiv-2506.15538
-- **Authors / organisation:** Laura Kopf, Nils Feldhus, Kirill Bykov, Philine Lou Bommer, Anna Hedström, Marina M.-C. Höhne, Oliver Eberle; Technische Universität Berlin and BIFOLD, with the Munich Center for Machine Learning / TUM, ATB Potsdam, ETH AI Center and Universität Potsdam
-- **Date:** 2025-06 (v1 2025-06-18; read v4, dated 2025-11-12)
+- **Authors / organisation:** Laura Kopf, Nils Feldhus, Kirill Bykov, Philine Lou Bommer, Anna Hedström, Marina M.-C. Höhne, Oliver Eberle; TU Berlin / BIFOLD / MCML / TUM / ATB Potsdam / Fraunhofer HHI / ETH AI Center
+- **Date:** 2025-06-18 (v1); v4 2025-11-12 is the build read
 - **Link:** https://arxiv.org/abs/2506.15538
 - **Kind:** paper
-- **Read from:** full text
+- **Read from:** full text (arXiv HTML v4; Sections 1-6 including Limitations and Future Work, Section 4 setup and all ablations, Appendices A.1-A.8 including Tables 2-8 read cell by cell from the HTML row markup and Table 1 read cell by cell, Figures 1-17 read through printed captions; no value taken from a plotted point)
 - **Relevance to us:** 2 (useful)
 
 ## What they wanted, and why
-
-Automated feature description in language models has settled on one label per feature, which encodes a
-prior that each neuron or dictionary entry means one thing. The authors take the superposition literature
-at its word — features commonly respond to several unrelated patterns — and argue that the description
-method, not the model, is what throws that information away. Their goal is a description pipeline that
-returns a *set* of labels per feature, plus a numeric way to say how many distinct things a feature tracks.
-The larger purpose is a vocabulary rich enough to compare features across models rather than a pile of
-single-sentence captions.
+Automated feature-description pipelines hand one sentence to each neuron or dictionary feature. The authors argue this is a modelling choice that contradicts what the field already believes about polysemanticity: if a feature mixes several concepts, a single description can only be right about part of what makes it fire, and the standard evaluation - asking a model to simulate activations from the description - measures how well the description covers the *inputs* that excite the feature, never what the feature does downstream. They want descriptions that are allowed to be plural, and an evaluation that does not depend on one LLM grading another. The larger aim is a trustworthy description layer for a decomposed model, which is close to the description half of what we are building. Seven authors, mostly Berlin-based, published at ACL 2025 after the earlier output-centric work.
 
 ## What they studied
-
-Four models across two feature types: GPT-2 XL and Llama 3.1 8B Instruct at MLP neurons, and GPT-2 Small
-and Gemma Scope at residual-stream SAE features (GPT-2 Small SAE at width 32k; Gemma Scope at width 16).
-Three layers per model — early, middle, late (GPT-2 XL layers 0/20/40, Llama 0/20/30, GPT-2 Small 0/5/10,
-Gemma 0/10/20) — and 60 randomly chosen features per model (59 for GPT-2 Small, where only that many have
-reference annotations), 20 per layer. The unit of analysis is the single neuron or single SAE feature, and
-the object being explained is a set of natural-language concepts rather than one.
+Four models at three layers each (early, middle, late): GPT-2 XL and Llama 3.1 8B Instruct on **MLP neurons**; GPT-2 Small and Gemma Scope on **residual-stream SAE features** (GPT-2 Small SAE width 32k, layer selections 0/5/10; Gemma Scope width 16 at layers 0/10/20; GPT-2 XL layers 0/20/40; Llama layers 0/20/30). Text is C4 English training excerpts cut or padded to 512 tokens. Sixty features per model (twenty per layer), fifty-nine for GPT-2 Small SAE where the comparison benchmark annotates one fewer. The unit of analysis is the single scalar feature function - one neuron index or one SAE latent - described by a *set* of labels rather than one.
 
 ## How they did it
+Three steps per feature. (1) **Percentile sampling**: instead of taking the top-k contexts, they take every excerpt whose mean activation falls in the 99th-100th percentile, one per bin over a step-1e-05 grid, giving 1000 high-activation excerpts per feature. (2) **Concept clustering**: embed those excerpts with a sentence transformer (gte-Qwen2-1.5B-instruct), k-means with k = 5. (3) **Cluster labelling**: send the 20 highest-activation excerpts of each cluster to an LLM (Gemini 1.5 Pro, later Gemini 2.0 Flash Lite after the original was deprecated) with high-activation token spans bracketed, and ask for one concise concept label per cluster. Five labels per feature is the output.
 
-Three steps per feature, run over the English training split of C4 with excerpts fixed at 512 tokens.
-First, percentile sampling: rather than taking the top-k activating excerpts, they keep every excerpt
-whose mean activation falls in the 99th–100th percentile and sample across that band in very fine bins,
-producing 1,000 high-activation excerpts and so a spread of *kinds* of strong activation instead of 1,000
-copies of the peak pattern. Second, concept clustering: those excerpts are embedded with a sentence
-transformer (gte-Qwen2-1.5B-instruct) and partitioned by k-means into k = 5 clusters. Third, cluster
-labelling: for each cluster the twenty highest-activating excerpts are shown to an LLM (Gemini 1.5 Pro in
-the original run, later Gemini 2.0 Flash Lite) with the peak token spans bracketed, and the model writes
-one short concept label per cluster. The output is five labels per feature. They then benchmark against
-MaxAct, GPT-Explain, Transluce-Explain, Neuronpedia and the Output-Centric ensemble, and run ablations on
-cluster count and on the language model used at both the generation and the evaluation stage.
+Evaluation is two scores. The **polysemanticity score** embeds the five labels with the same sentence transformer and averages their pairwise cosine - low means the labels disagree, i.e. polysemantic. The **description score** adapts CoSy: each candidate label is fed back to an LLM to generate 10 text samples *of that concept*; those samples form the target set and 1,000 random Cosmopedia entries form the control set; the feature's activations on both sets give an **AUROC** separation and a normalised **mean activation difference (MAD)**, the latter reported as the percentage of features with positive MAD. Because five labels exist, they report a max variant (best-matching label) and a mean variant (average over the five). Baselines are MaxAct, GPT-Explain, Transluce-Explain, Neuronpedia and Output-Centric (the ensemble-raw variant of that paper, which is already a full entry in our `core/` folder). Ablations: cluster count k in {1, 3, 5, 10}, and three alternative LLMs (Qwen3 32B, Phi-4, DeepSeek R1) as text generators for both description and evaluation. Sanity checks: clusters built from random sentences instead of high-activation ones, and descriptions randomly reassigned across features. An output-centric faithfulness check on GPT-2 XL uses the FADE implementation with GPT-4o mini as judge. A small human study has seven outside annotators write labels for eight features' clusters and rate similarity on an 11-point scale, compared against the PRISM polysemanticity score. Everything runs on one A100; about nine minutes of description generation per feature.
 
 ## What counts as an explanation here
-
-A set of short natural-language concept labels, one per activation cluster, meant to be jointly exhaustive
-over the feature's observed behaviour — explicitly partial in each element and capped at five elements. It
-is a description, not a surrogate: nothing here predicts an activation from text. Two derived quantities
-are offered as the explanation's *quality*, not as additional explanation: a description score saying how
-well each label separates concept text from control text on that feature, and a polysemanticity score
-saying how mutually dissimilar the five labels are.
+A **set of natural-language descriptions**, one per discovered concept cluster, plus a number attached to the set that says how much the descriptions disagree. It is deliberately partial: the authors say a fixed cluster count cannot guarantee the salient concepts are among the five, so the output is "a subset of key concepts the feature is responsive to", not the feature's meaning. It lists what the feature responds to; it makes no claim about what the feature writes downstream except through the faithfulness check, which tests whether steering the feature makes generated text reflect the label. The form is closest to a dictionary of small text entries with a diversity statistic, not a mechanism.
 
 ## How they judged success
-
-Two activation-side metrics per label. AUROC: the feature's mean-pooled activations on 10 LLM-generated
-concept-specific samples must separate from those on 1,000 random Cosmopedia entries, with 95 per cent
-confidence intervals reported. MAD: the mean activation difference between concept and control samples,
-normalised by the control standard deviation, reported as the percentage of features with a positive
-value. Both are computed per description, and the paper reports a *max* variant (best-matching label per
-feature) beside a *mean* variant (average over the five), which is the honest choice, since max rewards
-having many labels. Controls are two randomisations on GPT-2 XL: randomising the sentences inside clusters,
-and reassigning real descriptions to the wrong features. Polysemanticity is scored as the mean pairwise
-cosine similarity of the sentence embeddings of the five labels — low similarity means polysemantic — and is
-validated against seven human annotators who wrote their own labels for 8 features and rated their mutual
-similarity on a 0–1 scale. One output-side check re-runs the FADE faithfulness metric on GPT-2 XL.
+AUROC of target-concept versus control activations with 95% confidence intervals, and the fraction of features with positive MAD, both against five named description methods on a fixed random feature sample. A polysemanticity score (mean pairwise cosine of label embeddings), validated three ways: against random reassigned labels, against seven human annotators' similarity ratings on eight features, and by showing it does not drift systematically with depth. Ablations on k and on the label-generating and scoring LLMs. Two randomisation sanity checks. An output-centric faithfulness score on one model as a second criterion.
 
 ## What they found
-
-On GPT-2 XL neurons PRISM (max) reaches AUROC 0.85 and 91.67 per cent positive MAD against GPT-Explain's
-0.64 and 65 per cent; on Llama 3.1 8B it reaches 0.71 and 81.67 against Transluce-Explain's 0.59 and 63.33.
-The advantage is uneven and the paper says so: on GPT-2 Small SAE features PRISM (max) is 0.57 against
-Output-Centric's 0.57 with a lower positive-MAD share, and on Gemma Scope Neuronpedia beats it outright on
-both metrics (0.62 and 63.33 against 0.54 and 38.33). Neuron features are more reliably describable than
-SAE features on their numbers, which they read as further evidence against SAE-based interpretability
-claims. The mean variants are consistently below the baselines' single labels on the SAE models, so the
-multi-label gain is a best-case statistic. Ablating the cluster count shows the trade cleanly: raising k
-from 5 to 10 lifts max AUROC to 0.88 and positive MAD to 93.33 per cent while mean AUROC falls to 0.61 —
-more clusters sharpen the best label and fragment the rest. Both randomisations drop the score hard (random
-sentences 0.68 max-AUROC and 65 per cent MAD; random descriptions 0.65 and 66.67), and swapping the
-generator model leaves the ranking intact. Polysemanticity scores align with the human ratings on their
-worked examples (a polysemantic GPT-2 XL neuron at 0.40 human against 0.38 model; two monosemantic Gemma
-features at 0.90 and 0.80), and the authors' own reading of Figure 1 is that a neuron previously published
-as possibly monosemantic splits into several unrelated concepts under this pipeline.
+- **Best-case labels win, average labels do not.** PRISM (max) tops AUROC and MAD on GPT-2 XL (**0.85 / 91.67%** against GPT-Explain 0.64 / 65.00%), Llama 3.1 8B (**0.71 / 81.67%**), GPT-2 Small SAE (0.57 / 28.81%) and is second on Gemma Scope (**0.54 / 38.33%**, where Neuronpedia takes 0.62 / 63.33%). PRISM (mean) is much weaker and on two SAE models falls below baselines (Gemma Scope 0.43 AUROC against Neuronpedia 0.62). The whole advantage is therefore the freedom to pick one of five labels per feature, which is the same freedom a max-over-candidates rule gives any multi-candidate method.
+- **SAE features are not easier to describe than neurons here.** The paper reads its own numbers as neurons giving more reliable descriptions than SAEs, citing concerns about SAE interpretability.
+- **Many neurons are not monosemantic.** One GPT-2 XL layer-47 neuron previously listed as possibly monosemantic takes five distinct labels in their example (Figure 1 / Table 8, feature 3815: numbers and time periods, personal opinions, indefinite articles, among others).
+- **Cluster count is a precision/coverage trade.** k = 1 gives 0.75 / 80.00% for both variants; k = 5 gives 0.85 / 91.67% max and 0.65 / 66.33% mean; k = 10 gives **0.88 / 93.33%** max but **0.61 / 59.67%** mean. More clusters sharpen the best label and fragment the rest.
+- **Label choice barely matters; scorer choice does.** With Qwen3 32B writing descriptions the GPT-2 XL numbers are unchanged (0.85 / 90.00% max), Phi-4 0.82 / 85.00%, DeepSeek R1 0.79 / 78.33%. But when the *scorer* changes from Gemini 1.5 Pro to Qwen3 32B the same PRISM (max) drops from 0.85 / 91.67% to **0.58 / 58.33%**, and DeepSeek R1 as scorer gives 0.71 / 73.33%. The method's headline number is largely a property of the judge, which the paper reports as robustness because the ranking of methods is preserved.
+- **Sanity checks move the number but do not zero it.** Random sentences drop GPT-2 XL max to 0.68 / 65.00%; randomly reassigned descriptions to 0.65 / 66.67%. Both remain well above 0.5 AUROC, and the authors call this "near random" and credit it as a faithfulness check.
+- **Activation strength predicts description quality.** Restricting sampling to the top quartile (0.75-1.0) reproduces the baseline (0.85 / 90.00%); the bottom quartile gives 0.69 / 66.67%.
+- **Human study agrees in rank.** Seven annotators on eight features: features scored low by PRISM get low human ratings (GPT-2 Small layer 5 feature 30319, PRISM 0.30, human 0.40; the polysemantic GPT-2 XL neuron, human 0.40, PRISM 0.38) and features scored high get high ratings (two Gemma Scope features at human 0.90 and 0.80, cosine 0.79 and 0.75, both strongly monosemantic on "time").
+- **Output-centric faithfulness agrees in rank** on GPT-2 XL only, with PRISM (max) above GPT-Explain across layer groups (Figure 12; no cell values printed in text).
 
 ## Limits and open problems they name
-
-Descriptions are bounded by what natural language can say, so graph-like or algorithmic mechanisms are out
-of reach. A fixed cluster count guarantees the label set is a subset, not a cover — there is no claim that
-the most salient concept is among the five. MAD is outlier-sensitive on heavy-tailed activations, which is
-why AUROC is paired with it. Sampling only maximally activating corpus excerpts restricts interpretation to
-concepts the corpus actually exhibits. They also flag, without running it, that simulation-style evaluation
-rests on one model's ability to predict another's activations, and call for standardised human-evaluation
-protocols.
+Text labels cannot express concepts that are hard to put into words, such as algorithmic or graph structure. A fixed k cannot guarantee coverage, so the description is a subset. MAD is outlier-sensitive under heavy-tailed activations, which is why they pair it with AUROC. Sampling only maximally activating in-distribution text limits interpretation to observed concepts. Future work names varying k further, testing other clustering families for a hierarchy, and - explicitly - a need for rigorously designed human-evaluation protocols and standard community benchmarks. Not named by the authors but visible in their own numbers: the polysemanticity score is the mean cosine of five LLM-written sentences, so it measures agreement among an LLM's own phrasings; when the labels are replaced by random ones the score stays in the same range for Llama, and the paper reads that as Llama being more polysemantic rather than as the metric failing.
 
 ## What we take from it
-
-A method and a warning. The method: percentile-band sampling instead of top-k is a cheap way to get
-*heterogeneity* into the evidence set before any model is asked for a label, and it is the step that makes
-a multi-label answer possible at all. The warning is the max/mean split — the headline number is a
-best-of-five statistic, and the same table shows the average label losing to cheap baselines on the SAE
-side. Also useful: their polysemanticity score is a property of the *label set*, not of the feature, so it
-inherits every weakness of the labeller, and the human study is eight features with seven raters, i.e. a
-demonstration rather than a measurement. And the description benchmark they build is activation-side only,
-with the one output-side check (FADE faithfulness on GPT-2 XL) relegated to an appendix figure.
+- **Method: report a best-case and a mean score, and treat the gap between them as the cost of looking at one label.** Their own table is the cleanest demonstration the folder has that a description method's advantage can be entirely the selection rule. When we score descriptions of our atoms we should print both, and say which one any downstream claim relies on.
+- **Measure: an input-side description score needs an energy-style control pair.** CoSy separates target concept text from random control text, and their own sanity check shows the random arm sits near 0.65 AUROC rather than 0.5. Read beside run 1114's energy-matched control and run 1119's collapsed-centroid baseline, the lesson is that a gap in a classifier score is an effect size that needs its own null, not an accuracy.
+- **Warning: the judge is the instrument.** The scorer swap costs 0.27 AUROC on the same descriptions where the writer swap costs almost nothing, so any judge-scored description number we publish carries the judge's name and a second judge, and we state plainly that the ordering, not the level, is the claim.
+- **Framing: one label per feature is a modelling assumption, not a fact.** If our own dictionary or circuit reports assume atoms are monosemantic, the assumption should be measured with an agreement statistic over independent labels, and a low agreement should be written as a region (run 1113's corner-of-a-region) rather than forced into a single sentence.
+- **Shortcut: percentile sampling over the top of the activation distribution is cheaper and broader than top-k and costs nothing in their hands** (top quartile reproduces the baseline), which is worth copying when we need many contexts per unit under a budget - with the caveat that they never compare it against top-k of the same size.
+- **Human anchor:** this entry does give us the paper run 1121 asked for - independent humans rating beside a model score - but it anchors the **polysemanticity of label sets**, not the quality of a description (the "strong and consistent alignment" claim is made in the text and shown only as box plots in Figure 6, with eight features and seven annotators, no correlation coefficient printed).
 
 ## Tags
-
 unit: neuron | feature
 form: description | dictionary
 method: other
-eval: benchmark | human-rating | ablation
+eval: benchmark | human-rating | downstream-task
 goal: understanding | evaluation-of-methods
