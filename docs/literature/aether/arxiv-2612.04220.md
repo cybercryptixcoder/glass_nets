@@ -4,9 +4,9 @@
 - **Authors / organisation:** Qihong Lin; Xinyu Xie; Huabing Yan - Huawei Technologies Co., Ltd.
 - **Date:** 2026-12-02
 - **Link:** https://arxiv.org/abs/2612.04220
-- **Kind:** paper
-- **Read from:** full text
-- **Relevance to us:** 2 (useful)
+- **Kind:** paper (arXiv v1 HTML build, cs.LG, arXiv perpetual non-exclusive licence, no code repository advertised on the build read)
+- **Read from:** full text (Sections 1-7, References for structure only, Appendices A-F; Tables 1-5, A.1-A.5, B.1, C.1-C.5, D.1-D.3, E.1-E.2 and F.1 read cell by cell; Figures 1-6 used only through captions and the prose restating them, no value read off a plotted point)
+- **Relevance to us:** 3 (central)
 
 ## What they wanted, and why
 
@@ -76,25 +76,25 @@ log scale with query-level bootstrap intervals and a ten-thousand-resample permu
 Holm correction across twenty hypotheses. Controls: an unstratified pool (the paper's counterexample),
 ablation of the protection axis, ablation of the iterative write against single-step rounding, a
 raw-gradient direction instead of a Fisher axis, a frozen-gate ablation, and boundary checks on an
-under-saturated 0.6B model and a single-template distilled model. Baselines: hard token caps, dynamic
-early exit across three thresholds, no-reflection-word suppression, and two hundred-step online
+under-saturated 0.6B checkpoint and a single-template distilled model. Baselines: hard token caps, dynamic
+early exit across three thresholds, no-reflection-word suppression, and two 100-step online
 reinforcement-learning runs from the identical backbone.
 
 ## What they found
 
 On the dense 8B model the edit changes 0.28 percent of parameters, cuts mean math length by 57 percent
-(from 4,485 to 1,918 tokens) at an overall accuracy of 92.3 against a base 92.6, lifts full-chain
-reflection counts by 68 percent relative, and produces a hard/easy ratio of 1.18: the easiest level
+(from 4,485 to 1,918 tokens) at an overall accuracy of 92.3 against a base 92.6, cuts full-chain
+reflection counts by 68 percent, and produces a hard/easy ratio of 1.18: the easiest level
 loses roughly two-thirds of its tokens while the hardest loses about half. On the 35B MoE the edit
 touches 0.24 percent, cuts length by 57 percent and *raises* overall accuracy from 83.3 to 93.3, with
 a hard/easy ratio of 1.30 and with every held-out panel improved - arithmetic and symbolic logic at
 +5.8 and +1.3 points at roughly half the length, non-math multiple choice at +14.3. An unstratified
 pool on the same MoE does the opposite: length up 19 percent, accuracy down 6.0, hard/easy ratio 0.85.
-Against the baselines on the shared 8B backbone, the edited checkpoint matches the cap-forcing method's
-token count at higher accuracy (+4.5 points on math, +14.4 on symbolic logic at matched budgets), and
-beats early exit even at its strictest threshold by 13.7 points; the online length-penalized run peaks
-near step 60 and then collapses to 51.7 percent accuracy by the end of training, while costing 54.8 to 72.1
-accelerator-hours against the edit's 12.3. The mechanism section reports a strong split: on solved
+Against the baselines on the shared 8B backbone, the edited checkpoint sits at the same mean length as
+one cap-forcing setting (1,918 tokens) with higher accuracy (+4.5 points on math, +14.4 on symbolic logic
+where the cap severs late variable binding), and beats early exit even at its strictest threshold by
+13.7 points; the online length-penalized run peaks near step 60 and then collapses to 51.7 percent
+accuracy by step 100, while costing 54.8 to 72.1 accelerator-hours against the edit's 12.3. The mechanism section reports a strong split: on solved
 easy trajectories the pre-answer derivation is largely preserved while the post-answer tail drops 79
 percent, and easy-minus-hard difference-in-differences of reflection probability is about one nat
 below zero, which rules out a uniform logit offset. On the MoE, 99.81 percent of routed-expert
@@ -120,8 +120,11 @@ is validated on four models.
 
 Four things. (i) **A per-direction scored gate before any edit is written.** Every candidate axis is
 priced by a single computable alignment with the behaviour it is supposed to move, the threshold was
-checked on 17 pools across four models and cleanly separates the axes that worked from those that
-failed, and the axes that fall below it are reported as failing rather than silently down-weighted.
+checked on 17 pools across four models and separates many axes that worked from several that failed,
+and the axes that fall below it are reported as failing rather than silently down-weighted;
+but read the sweep rather than the sentence - the unstratified dense pool's leading axis scores the
+*highest* coupling in the table (0.505) and produces the worst outcome, and the protection axis used
+in the MoE ablation sits at 0.139, below the cut, so the gate is decisive in aggregate and not per case.
 This is the closest thing in the folder to a *pre-intervention* predictor of per-direction effect
 size, and it is applied to whole-model directions rather than to inputs. Copy the reporting: the
 alignment number, the pool it was computed from, and the pass/fail outcome per axis. (ii) **A
@@ -143,8 +146,8 @@ an intervention on internal states.
 
 ## Tags
 
-unit: weights
+unit: weights | layer
 form: direction
-method: weight-analysis
-eval: downstream-task
+method: weight-analysis | decomposition
+eval: ablation | downstream-task | benchmark
 goal: control/editing
