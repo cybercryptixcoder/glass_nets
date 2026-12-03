@@ -1,0 +1,40 @@
+# Sequential Stopping Rules for LLM Reasoning
+
+- **Key:** arxiv-2612.04034
+- **Authors / organisation:** Terence D. Agbeyegbe (Department of Economics, Hunter College and the Graduate Center, CUNY); Toneukarin G. Agbeyegbe (Department of Statistics, Rutgers University)
+- **Date:** 2026-12-02
+- **Link:** https://arxiv.org/abs/2612.04034
+- **Kind:** paper
+- **Read from:** full text
+- **Relevance to us:** 2 (useful)
+
+## What they wanted, and why
+Every cheap heuristic for deciding when to stop spending computation on a reasoning model - a fixed sample budget, a confidence threshold, an entropy-based early exit - has no error control: it can stop too early when the signal is weak or waste computation when it is strong. The authors want a stopping rule that carries a guarantee, in the sense a statistician means it: the probability of wrongly declaring "there is enough evidence" must be bounded even though the rule decides when to stop from the data it is watching. Their larger goal is to replace the question "is this output reliable?" with "is there sufficient evidence for this property of the model's behaviour, at a stated error level, and when was that evidence accumulated?" They make the guarantee finite-sample and anytime-valid rather than asymptotic, then ask what it costs in samples.
+
+## What they studied
+No network is opened; the unit of analysis is a one-dimensional running sum of evidence per query, per token position, per sample or per context, decided by a threshold. Three instantiations are set out and two are actually tested: self-consistency over repeated samples from a real production model (Claude Haiku 4.5, identifier printed, temperature 1.0, 60 GSM8K problems, 40 samples each), and a "content-sensitivity" statistic computed from the correction term of PaTH attention - the position-encoding scheme that accumulates Householder transformations instead of a fixed rotation - on 200 random contexts of 64 tokens with untrained random direction matrices. Chain-of-thought and long-context streams are motivating examples only and are explicitly placed outside the guarantees.
+
+## How they did it
+They define an evidence process: bounded increments, a test of whether the accumulated evidence has positive drift, and a threshold crossing. The decision to stop is an arbitrary data-dependent stopping time, which is exactly the case where fixed-sample tests break, so validity is bought with Ville's inequality applied to a non-negative supermartingale whose initial expectation is at most one; crossing a threshold of one over the error level then bounds the false-certification rate at any stopping time. Two such processes are built: a Beta-mixture over the alternative half of the drift, closed form, whose boundary grows like the square root of the sample size times its logarithm; and a betting process stitched over a geometric grid of scales, whose boundary grows like the square root of the sample size times the iterated logarithm. For PaTH they first specify a randomising null - resample each token in the context from a reference unigram distribution - and define the increment as the squared discrepancy between the correction term computed on the true context and on the resample at the same displacement, so the sum does not telescope into one scalar; the certificate is then accumulated across independently drawn contexts rather than along a single one. They also derive a map from a per-sample computation cost to the error level a cost-penalised rule would buy, and simulate both constructions with 4,000 replications for the null and 2,000 for power.
+
+## What counts as an explanation here
+Not an explanation of the network. The product is a certificate: a stopping rule plus a guarantee, attached to one scalar property of the model's output distribution - "the leader response is the mode", "this encoding is content-sensitive" - with a stated error level. It is explicitly partial and explicitly not a claim about correctness, and it says nothing about which internal computation produced the evidence.
+
+## How they judged success
+Type I error under the null (nominal 0.05, with a confidence interval over replications), power, expected and median stopping time counted in decisive votes or in contexts, a paired efficiency gain computed on shared increments, and a sweep over the grid base and weight decay to locate the finite-sample reversal. The theory side compares stopping-time bounds against the true sequential probability ratio test as an oracle, and grounds the lower bound on the unavoidable excess sample size in the classical asymptotic results on expected sample size as the effect vanishes. The PaTH side reports certifying power and median contexts to certify, plus the realised Type I of the naive per-trajectory version.
+
+## What they found
+Both constructions are valid and mildly conservative in simulation: 154 of 4,000 and 160 of 4,000 null certifications at a nominal 0.05. The asymptotic ordering inverts at practical sample sizes - the stitched rule, which is rate-optimal as the drift vanishes, is slightly *worse* at small drift (minus 2.5 percent at drift 0.05, minus 3.6 percent at 0.1) and better only at larger drift (plus 6 percent at 0.2, plus 12.5 percent at 0.3). The diagnosis is that a finer grid and heavier decay spread the mixture mass across more components; with a coarse grid and light decay the stitched rule recovers a positive gain even at the small drift. On GSM8K both methods certified 59 of 60 problems, the Beta-mixture in a median of 7 decisive votes and the stitched rule in 10 - and the leader's accuracy against gold was also 59 of 60, so the one certified plurality was the wrong answer, on a problem whose leader was counted 135 to the gold 81. The cross-context PaTH certificate reports Type I 0.000 and power 0.994, certifying in a median of 163 contexts, while a naive e-process run along a single context does not control Type I.
+
+## Limits and open problems they name
+Validity is conditional on the null being the null you specified: for PaTH the correction term is deterministic given a context, so a randomising ensemble had to be invented before the phrase "Type I error" had meaning, and a per-input, per-trajectory certificate is stated as open - the within-context dependence through the coupling matrix means the increments are not a martingale difference sequence, so the conditional, not merely marginal, null mean is what a single-input certificate needs. The PaTH traces use untrained random matrices, so what is certified is the arithmetic of the operator, not a trained model's behaviour. The GSM8K run sits in the near-unanimous, large-drift, short-horizon regime where the sequential machinery barely engages, and is described as a proof of life rather than a stress test. The chain-of-thought and long-context settings have dependent, non-stationary increments and are outside the constant-drift results. Plugging in an estimated null scale can perturb the exact guarantee.
+
+## What we take from it
+Three things. First, a vocabulary and an instrument for a claim we will need: whenever we assert that some internal property of a model is present, we can attach a sequential test with a finite-sample bound at a data-dependent stopping point, instead of a fixed number of probes decided in advance. Second - and this is the one to carry - the difference between certifying a marginal law and certifying a conditional one. The paper is only able to certify across independently drawn inputs because within one input its evidence increments are dependent; any per-input certificate we publish has to say which of the two it is, and a marginal guarantee must never be written up as if it held per input. Third, the live example that a certified statistic can be true and useless: plurality certification held while the certified answer was wrong, so every certificate we publish names the quantity it certifies and the one it does not.
+
+## Tags
+unit: whole-model
+form: probe
+method: other
+eval: faithfulness
+goal: evaluation-of-methods
