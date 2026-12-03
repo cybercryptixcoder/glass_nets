@@ -116,7 +116,8 @@ Read all of these (they were triaged as useful or minor, not essential). Title |
 - Covariance-based Sequence Pooling | 2026-04 | https://www.goodfire.com/research/covariance-pooling | goodfire
 - Using Self-Correcting Search to Accelerate Materials Discovery | 2026-04 | https://www.goodfire.com/research/self-correcting-search | goodfire
 - Silico (agentic interpretability and model-debugging platform) | 2026-04 | https://www.goodfire.com/ | goodfire
-- Predicting Rare LLM Failures with 30x Fewer Rollouts | 2026-05 | https://www.goodfire.com/research/predicting-rare-llm-failures-with-30x-fewer-rollouts | goodfire
+- [x] Predicting Rare LLM Failures with 30x Fewer Rollouts | 2026-05 | https://www.goodfire.com/research/predicting-rare-llm-failures-with-30x-fewer-rollouts | goodfire | DONE earlier (`goodfire-com-research-predicting-rare-llm-failures-with-30x-fewer-rollouts`); ticked 2026-12-03 run 1294.
+- [x] Not Where You Think: Which Steps Matter to Robot Policies | 2026-12-02 | https://arxiv.org/abs/2612.03212 | arxiv (outside queue) — DONE run 1294 (`arxiv-2612.03212`); taken from a fresh cs.LG listing, full HTML v1, no figures read off.
 - [x] Paper Summary: Interpreting Language Model Parameters | 2026-05 | https://www.goodfire.com/research/vpd-explainer | goodfire | DONE (115 = goodfire-com-research-vpd-explainer; full summary read from both the rendered HTML and the author markdown behind its "markdown version" anchor, three footnotes; underlying paper not fetched, no figure inspected, zero metrics — written as a method+warning entry cross-referencing core/goodfire-research-interpreting-lm-parameters for numbers)
 - Verbalized Eval Awareness Inflates Measured Safety | 2026-05 | https://www.goodfire.com/research/verbalized-eval-awareness-inflates-measured-safety | goodfire
 - Announcing our SOC 2 Type II Certification | 2026-05 | https://www.goodfire.com/blog/soc-2-type-ii | goodfire
