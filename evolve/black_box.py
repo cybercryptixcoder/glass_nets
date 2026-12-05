@@ -116,6 +116,8 @@ def load(name):
 RUNNER = r'''
 import json, resource, sys, time, traceback
 code, spec, out, budget, mem_mb, evolve = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), int(sys.argv[5]), sys.argv[6]
+for d in reversed(sys.argv[7].split(":") if len(sys.argv) > 7 and sys.argv[7] else []):
+    sys.path.insert(0, d)     # where the evaluator's own numpy and scipy live (python -I drops user site-packages)
 cap = int(budget) + 2
 resource.setrlimit(resource.RLIMIT_CPU, (cap, cap + 1))
 try:
@@ -141,6 +143,32 @@ except BaseException as exc:
 res["cpu"] = round(time.process_time() - c0, 2)
 open(out, "w").write(json.dumps(res, default=lambda o: o.tolist() if hasattr(o, "tolist") else float(o)))
 '''
+
+
+def _lib_dirs():
+    """The site directories holding the evaluator's numpy and scipy, given to the sandbox, so a box is scored with the
+    same numpy the known cases were proven on (box_r1: the sandbox's -I found the system's 1.26.4, the tests 2.5.4)."""
+    dirs = []
+    for mod in ("numpy", "scipy"):
+        try:
+            m = __import__(mod)
+            d = os.path.dirname(os.path.dirname(m.__file__))
+            if d not in dirs:
+                dirs.append(d)
+        except ImportError:
+            pass
+    return ":".join(dirs)
+
+
+LIB_DIRS = _lib_dirs()
+
+
+def sandbox_numpy():
+    """(version, file) of numpy as the sandbox sees it, for the job's preflight."""
+    r = subprocess.run([sys.executable, "-I", "-c", "import sys; [sys.path.insert(0, d) for d in reversed(sys.argv[1].split(':')) if d]; "
+                        "import numpy, scipy; print(numpy.__version__, numpy.__file__)", LIB_DIRS],
+                       capture_output=True, text=True, timeout=60)
+    return r.stdout.strip() or ("FAILED: " + r.stderr.strip()[-300:])
 
 
 def check_code(code):
@@ -174,15 +202,25 @@ def run_box(code_path, name, W, T, task, budget, mem_mb=1200):
         open(runner, "w").write(RUNNER)
         t0 = time.time()
         try:
-            subprocess.run([sys.executable, "-I", runner, code_path, spec, out, str(budget), str(mem_mb), HERE],
-                           cwd=d, timeout=budget * 3 + 30, capture_output=True,
-                           env={"PATH": os.environ.get("PATH", ""), "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
-                                "MKL_NUM_THREADS": "1"})
+            pr = subprocess.run([sys.executable, "-I", runner, code_path, spec, out, str(budget), str(mem_mb), HERE,
+                                 LIB_DIRS], cwd=d, timeout=budget * 3 + 30, capture_output=True, text=True,
+                                env={"PATH": os.environ.get("PATH", ""), "OMP_NUM_THREADS": "1",
+                                     "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"})
         except subprocess.TimeoutExpired:
             return {"ok": False, "error": f"no reply within {budget * 3 + 30:.0f} s of wall time", "cpu": budget}
-        if not os.path.exists(out):
-            return {"ok": False, "error": f"killed (over {budget:.0f} s of CPU or out of memory)", "cpu": budget,
-                    "wall": round(time.time() - t0, 1)}
+        if not os.path.exists(out):     # say what happened (box_r1: an import failure was reported as a CPU kill)
+            err = (pr.stderr or "").strip()
+            tail = err.splitlines()[-3:]
+            wall = round(time.time() - t0, 1)
+            if pr.returncode in (-24, -9) and "Error" not in err:
+                why = f"killed for going over {budget:.0f} s of CPU"
+            elif "MemoryError" in err or "Cannot allocate" in err:
+                why = "out of memory (over the 1.2 GB limit)"
+            elif "ModuleNotFoundError" in err or "ImportError" in err:
+                why = "the sandbox could not import a module (an evaluator setup fault, not the program's): " + " ".join(tail)
+            else:
+                why = f"the process ended without a result (exit {pr.returncode}): " + " ".join(tail)
+            return {"ok": False, "error": why, "cpu": budget, "wall": wall, "stderr": err[-2000:]}
         return json.load(open(out))
 
 
@@ -371,11 +409,21 @@ def evaluate(code, budget=20.0, nets=None, mem_mb=1200, workers=1):
         metrics.update({f"{n}.{k}": v for k, v in m.items()})
     score = total / len(nets)
     metrics["score"] = score
-    feedback.insert(0, f"Score {score:.4f}: the mean over {len(nets)} networks (each 0 to 1).")
+    arc = [metrics[f"{n}.score"] for n in nets if n.startswith("zoo_") and f"{n}.score" in metrics]
+    head = f"Score {score:.4f}: the mean over {len(nets)} networks (each 0 to 1)."
+    if arc:     # the planted and random networks are near 1 for most boxes; the ARC networks are the target
+        metrics["arc_mean"] = sum(arc) / len(arc)
+        head += f" On the {len(arc)} ARC networks alone: {metrics['arc_mean']:.4f}."
+    feedback.insert(0, head)
     return {"valid": True, "score": score, "feedback": feedback, "metrics": metrics, "error": "", "cpu": cpu}
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--numpy":
+        import numpy
+        print("harness:", numpy.__version__, numpy.__file__)
+        print("sandbox:", sandbox_numpy())
+        sys.exit(0 if sandbox_numpy().split()[0] == numpy.__version__ else 1)
     code = open(sys.argv[1]).read()
     split = sys.argv[2] if len(sys.argv) > 2 else "train"
     r = evaluate(code, nets=HELDOUT if split == "heldout" else TRAIN)
